@@ -7,9 +7,9 @@ unstained <- FALSE
 
 ### Load Data
 
-## Load mie lookup table
-mie <- as.data.frame(read.csv(system.file("scatter", paste0("calibrated-mieINFLUX.csv"),package="FCSplankton")))
-mie[1:3,] ## NOTE: Leo and Penny are included in the same Mie lookup table.
+## Load scatter calibration (degree-3 polynomials fitted to Mie theory, Influx "Penny")
+calib <- read_scatter_calib()
+calib[calib$instrument == "Penny", c("index", "np", "variable", "scatter_min", "scatter_max")]
 
 ## Load metadata
 meta <- read_csv("metadata.txt")
@@ -103,10 +103,8 @@ for(folder_name in folder){
     fcs <- try(classify_fcs(fcs, gates.log))
     if(class(fcs) == "try-error") next
 
-    # Convert scatter to Qc
-    id <- findInterval(fcs$norm.scatter, mie$scatter)
-    id[which(id == 0)] <- 1
-    fcs$quotas <- mie[id, "Qc_Penny_lwr"]
+    # Convert scatter to Qc (refractive index 1.38; scatter outside the calibrated range is clamped)
+    fcs$quotas <- scatter_to_qc(fcs$norm.scatter, instrument = "Penny", index = "mid", calib = calib)
 
     # Select wanted and remove unwanted populations
     if(folder == "unstained") fcs.pop <- dplyr::filter(fcs, pop != "unknown" & pop != "beads")
@@ -229,10 +227,8 @@ PSD <- dplyr::filter(PSD_long,pop!="bacteria")    # remove uncorrected bacteria 
 PSD$pop[PSD$pop=="corrected_bacteria"]<-"bacteria" # rename corrected_bacteria to bacteria
 }
 
-# Find closest equivilent spherical diameter matches to the carbon quota from the Mie lookup table for each particle
-mie <- as.data.frame(read.csv(system.file("scatter", paste0("calibrated-mieINFLUX.csv"),package="FCSplankton")))
-id <- findInterval(PSD$Qc, mie$"Qc_Penny_lwr", all.inside = TRUE)
-PSD[,"esd"] <- mie[id,"diam_Penny_lwr"]
+# Equivalent spherical diameter of each carbon quota bin (inverse of Qc = 0.261 * V^0.860)
+PSD[,"esd"] <- 2 * (3 / (4 * pi) * (PSD$Qc / 0.261)^(1 / 0.860))^(1 / 3)
 PSD[1:3,]
 
 ###  Save PSD data in a .csv file

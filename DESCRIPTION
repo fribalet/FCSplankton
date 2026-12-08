@@ -12,7 +12,8 @@ Depends:
     tidyverse
 Suggests:
     devtools,
-    openxlsx
+    openxlsx,
+    testthat
 License: GPL-2
 RoxygenNote: 7.1.1
 Encoding: UTF-8

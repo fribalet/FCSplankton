@@ -1,0 +1,54 @@
+context("Scatter to diameter and carbon quota conversion")
+
+test_that("Calibration table has all indices and variables for Penny", {
+  calib <- read_scatter_calib()
+  for (index in c("lwr", "mid", "upr")) {
+    for (variable in c("diameter", "Qc")) {
+      expect_equal(sum(calib$instrument == "Penny" & calib$index == index & calib$variable == variable), 1)
+    }
+  }
+})
+
+test_that("n = 1.38 polynomial agrees with the published Influx 2 polynomial (Table 2)", {
+  # log10(ESD) = 0.386 + 0.496 x + 0.145 x^2 + 0.0251 x^3, valid for 0.0006 <= s <= 8.85
+  s <- 10^seq(log10(0.0006), log10(8.85), length.out = 200)
+  x <- log10(s)
+  table2 <- 10^(0.386 + 0.496 * x + 0.145 * x^2 + 0.0251 * x^3)
+  r <- scatter_to_diameter(s) / table2
+  expect_true(all(r > 0.96 & r < 1.10))
+})
+
+test_that("Reference values", {
+  s <- c(0.001, 0.01, 0.1, 1, 5)
+  expect_equal(round(scatter_to_diameter(s), 3), c(0.353, 0.577, 1.010, 2.470, 6.450), tolerance = 0.002)
+})
+
+test_that("Indices are ordered and the conversion is monotonic", {
+  s <- 10^seq(-5, log10(50), length.out = 2000)
+  lwr <- scatter_to_diameter(s, index = "lwr")
+  mid <- scatter_to_diameter(s, index = "mid")
+  upr <- scatter_to_diameter(s, index = "upr")
+  # ordered where no index is clamped (each clamps to its own 0.2 um / 10 um end value)
+  calib <- read_scatter_calib()
+  calib <- calib[calib$instrument == "Penny" & calib$variable == "diameter", ]
+  inside <- s >= max(calib$scatter_min) & s <= min(calib$scatter_max)
+  expect_true(all(lwr[inside] < mid[inside] & mid[inside] < upr[inside]))
+  for (d in list(lwr, mid, upr)) expect_true(all(diff(d) >= 0))
+})
+
+test_that("Qc follows from diameter (0.261 * V^0.860)", {
+  s <- 10^seq(-4, 1, length.out = 100)
+  for (index in c("lwr", "mid", "upr")) {
+    d <- scatter_to_diameter(s, index = index)
+    expect_equal(scatter_to_qc(s, index = index), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
+  }
+})
+
+test_that("Scatter outside the calibrated range is clamped", {
+  calib <- read_scatter_calib()
+  row <- calib[calib$instrument == "Penny" & calib$index == "mid" & calib$variable == "diameter", ]
+  expect_equal(scatter_to_diameter(c(1e-8, row$scatter_min)), rep(scatter_to_diameter(row$scatter_min), 2))
+  expect_equal(scatter_to_diameter(c(1e3, row$scatter_max)), rep(scatter_to_diameter(row$scatter_max), 2))
+  expect_true(is.na(scatter_to_diameter(NA)))
+  expect_error(scatter_to_diameter(1, instrument = "Leo"))
+})

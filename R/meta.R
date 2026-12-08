@@ -66,20 +66,15 @@ cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0
 
   # run through loop to add all the population dependent variable metadata
   for(i in 1:length(pop)){
-    if(pop[i] == "picoeukaryote" | pop[i] == "prochlorococcus" | pop[i] == "synechococcus" | pop[i] == "bacteria"){
-      RI <- "high refractive index"
-      IR <- "1.41"
-    }else{
-      RI <- "mid refractive index"
-      IR <- "1.38"
-    }
+    RI <- "mid refractive index"
+    IR <- "1.38"
 
     long_cell_abundance[[i]] <- paste0("abundance of ", pop[i], "-like particles")
     long_diameter[[i]] <- paste0("diameter of ", pop[i], "-like particles")
     long_carbon_quota[[i]] <- paste0("carbon quota of ", pop[i], "-like particles")
     long_carbon_biomass[[i]] <- paste0("carbon biomass of ", pop[i], " population")
     comment_cell_abundance[[i]] <- paste(pop[i], "cell abundance, number of particles divided by the volume of sample, see https://github.com/fribalet/FCSplankton for more details")
-    comment_diameter[[i]] <- paste(pop[i], "cell diameter based on Mie theory using an index of refraction of", IR, "for phytoplankton and 1.337 for seawater, see https://github.com/seaflow-uw/fsc-size-calibration for more details")
+    comment_diameter[[i]] <- paste(pop[i], "cell diameter from forward scatter normalized to 1 micron beads, using a third-degree polynomial fitted to Mie theory with an index of refraction of", IR, "for phytoplankton and 1.3371 for seawater, see https://github.com/fribalet/FCSplankton for more details")
     comment_carbon_quota[[i]] <- paste(pop[i], "carbon content based on the equation pgC cell-1 = 0.261 x Volume^0.860, where Volume is calculated from cell diameter (Mie-based, using refractive index of", IR, "for phytoplankton) assuming spherical particle; see https://github.com/seaflow-uw/fsc-poc-calibration for more details")
     comment_carbon_biomass[[i]] <- paste(pop[i], "carbon biomass = cell abundance x carbon content")
     keyword_cell_abundance[[i]] <- paste(pop[i],"abundance, cell concentration, cell abundance,", core)
