@@ -92,7 +92,7 @@ for(folder_name in folder){
     # Assign "beads" label to particles
     fcs <- classify_fcs(fcs, gates.log[][1])
 
-    # Normalize to beads
+    # Normalize to beads (arithmetic mean, as in gating.R, so the saved gates still apply)
     beads <- fcs[which(fcs$pop == "beads"),]
     fcs$norm.scatter <- fcs$scatter / mean(beads$scatter)
     fcs$norm.orange <- fcs$orange / mean(beads$orange)
@@ -103,8 +103,11 @@ for(folder_name in folder){
     fcs <- try(classify_fcs(fcs, gates.log))
     if(class(fcs) == "try-error") next
 
-    # Convert scatter to Qc (refractive index 1.38; scatter outside the calibrated range is clamped)
-    fcs$quotas <- scatter_to_qc(fcs$norm.scatter, instrument = "Penny", index = "mid", calib = calib)
+    # Convert scatter to Qc. The scatter calibration normalizes to the geometric mean
+    # of bead scatter, so the same is done here (refractive index 1.38; scatter
+    # outside the calibrated range is clamped)
+    beads_scatter_gm <- exp(mean(log(beads$scatter[beads$scatter > 0])))
+    fcs$quotas <- scatter_to_qc(fcs$scatter / beads_scatter_gm, instrument = "Penny", index = "mid", calib = calib)
 
     # Select wanted and remove unwanted populations
     if(folder == "unstained") fcs.pop <- dplyr::filter(fcs, pop != "unknown" & pop != "beads")
