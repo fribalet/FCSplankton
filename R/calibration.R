@@ -23,7 +23,7 @@ read_scatter_calib <- function(path = NULL) {
 #' Normalized scatter outside the calibrated range is clamped to its limits.
 #'
 #' @param norm_scatter Forward scatter normalized to 1 um beads (linear scale).
-#' @param instrument Instrument name in the calibration table (default "Penny").
+#' @param instrument Instrument name in the calibration table: "Penny" (default) or "Leo".
 #' @param index Refractive index: "mid" (1.38, default), "lwr" (1.41) or "upr" (1.36).
 #' @param calib Optional calibration table from \code{read_scatter_calib()}.
 #' @return Equivalent spherical diameter (um).

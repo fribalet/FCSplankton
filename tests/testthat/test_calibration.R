@@ -1,11 +1,26 @@
 context("Scatter to diameter and carbon quota conversion")
 
-test_that("Calibration table has all indices and variables for Penny", {
+test_that("Calibration table has all indices and variables for Penny and Leo", {
   calib <- read_scatter_calib()
-  for (index in c("lwr", "mid", "upr")) {
-    for (variable in c("diameter", "Qc")) {
-      expect_equal(sum(calib$instrument == "Penny" & calib$index == index & calib$variable == variable), 1)
+  for (inst in c("Penny", "Leo")) {
+    for (index in c("lwr", "mid", "upr")) {
+      for (variable in c("diameter", "Qc")) {
+        expect_equal(sum(calib$instrument == inst & calib$index == index & calib$variable == variable), 1)
+      }
     }
+  }
+})
+
+test_that("Leo polynomial reproduces the legacy Mie lookup table", {
+  lookup <- read.csv(system.file("scatter", "calibrated-mieINFLUX.csv", package = "FCSplankton"))
+  for (index in c("lwr", "mid", "upr")) {
+    d <- lookup[[paste0("diam_Leo_", index)]]
+    k <- d >= 0.2 & d <= 10
+    r <- scatter_to_diameter(lookup$scatter[k], "Leo", index) / d[k]
+    expect_true(all(r > 0.90 & r < 1.10))
+    expect_lt(abs(median(log10(r))), 0.01)
+    q <- lookup[[paste0("Qc_Leo_", index)]][k]
+    expect_equal(median(scatter_to_qc(lookup$scatter[k], "Leo", index) / q), 1, tolerance = 0.03)
   }
 })
 
@@ -38,9 +53,11 @@ test_that("Indices are ordered and the conversion is monotonic", {
 
 test_that("Qc follows from diameter (0.261 * V^0.860)", {
   s <- 10^seq(-4, 1, length.out = 100)
-  for (index in c("lwr", "mid", "upr")) {
-    d <- scatter_to_diameter(s, index = index)
-    expect_equal(scatter_to_qc(s, index = index), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
+  for (inst in c("Penny", "Leo")) {
+    for (index in c("lwr", "mid", "upr")) {
+      d <- scatter_to_diameter(s, inst, index)
+      expect_equal(scatter_to_qc(s, inst, index), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
+    }
   }
 })
 
@@ -50,5 +67,5 @@ test_that("Scatter outside the calibrated range is clamped", {
   expect_equal(scatter_to_diameter(c(1e-8, row$scatter_min)), rep(scatter_to_diameter(row$scatter_min), 2))
   expect_equal(scatter_to_diameter(c(1e3, row$scatter_max)), rep(scatter_to_diameter(row$scatter_max), 2))
   expect_true(is.na(scatter_to_diameter(NA)))
-  expect_error(scatter_to_diameter(1, instrument = "Leo"))
+  expect_error(scatter_to_diameter(1, instrument = "Influx 3"))
 })

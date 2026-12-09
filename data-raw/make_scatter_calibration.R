@@ -20,6 +20,14 @@
 # Carbon quota: Qc = 0.261 * V^0.860 (Menden-Deuer & Lessard 2000), V the
 # volume of a sphere of diameter d. log10(Qc) is an exact affine transform of
 # log10(d), so the Qc polynomial follows from the diameter polynomial.
+#
+# Leo (first-generation UW Influx) is not in the intercalibration study. Its
+# polynomials are fitted to the Leo columns of the legacy Mie lookup table
+# (inst/scatter/calibrated-mieINFLUX.csv, made by mie-theory/old_code/
+# Mie-influx_V2.R: c and b fitted on Leo beads only, Mie curve smoothed with a
+# spline). Same diameter range (0.2-10 um) where the table covers it. The
+# table's Qc columns are exactly 0.261 * V^0.860 of its diameter columns, so
+# the same affine transform gives the Leo Qc polynomials.
 # -----------------------------------------------------------------------------
 source("data-raw/mie_theory.R")
 
@@ -53,8 +61,38 @@ for (inst in names(INFLUX)) {
         rmse_log10 = sqrt(mean(residuals(fit)^2)) * ifelse(variable == "diameter", 1, 3 * QC[["b"]]),
         scatter_min = min(s), scatter_max = max(s), degree = 3,
         a0 = a[1], a1 = a[2], a2 = a[3], a3 = a[4],
-        wavelength_nm = MIE$wl, na = MIE$na, c = INFLUX[[inst]][["c"]], b = INFLUX[[inst]][["b"]])
+        wavelength_nm = MIE$wl, na = MIE$na, c = INFLUX[[inst]][["c"]], b = INFLUX[[inst]][["b"]],
+        source = "Mie theory; c and b from the intercalibration study")
     }
+  }
+}
+
+# ---- Leo, from the legacy Mie lookup table ----
+lookup <- read.csv("inst/scatter/calibrated-mieINFLUX.csv")
+for (index in names(NP_CELLS)) {
+  s <- lookup$scatter
+  d <- lookup[[paste0("diam_Leo_", index)]]
+  q <- lookup[[paste0("Qc_Leo_", index)]]
+  if (max(abs(log10(q / (QC[["a"]] * (pi / 6 * d^3)^QC[["b"]]))) > 1e-4)) stop("Leo lookup Qc is not 0.261 * V^0.860 of diameter")
+  k <- d >= D_RANGE[1] & d <= D_RANGE[2]
+  s <- s[k]; d <- d[k]
+  if (any(diff(d[order(s)]) < 0)) stop("Leo lookup is not monotonic for ", index)
+  fit <- lm(log10(d) ~ poly(log10(s), 3, raw = TRUE))
+  a_d <- unname(coef(fit))
+  x <- seq(log10(min(s)), log10(max(s)), length.out = 1000)
+  if (any(a_d[2] + 2 * a_d[3] * x + 3 * a_d[4] * x^2 <= 0)) stop("polynomial not increasing for Leo ", index)
+  a_q <- 3 * QC[["b"]] * a_d
+  a_q[1] <- a_q[1] + log10(QC[["a"]]) + QC[["b"]] * log10(pi / 6)
+  for (variable in c("diameter", "Qc")) {
+    a <- if (variable == "diameter") a_d else a_q
+    rows[[length(rows) + 1]] <- data.frame(
+      instrument = "Leo", index = index, np = NP_CELLS[[index]],
+      variable = variable, unit = ifelse(variable == "diameter", "um", "pgC/cell"),
+      rmse_log10 = sqrt(mean(residuals(fit)^2)) * ifelse(variable == "diameter", 1, 3 * QC[["b"]]),
+      scatter_min = min(s), scatter_max = max(s), degree = 3,
+      a0 = a[1], a1 = a[2], a2 = a[3], a3 = a[4],
+      wavelength_nm = MIE$wl, na = NA, c = NA, b = NA,
+      source = "legacy Mie lookup table (calibrated-mieINFLUX.csv)")
   }
 }
 out <- do.call(rbind, rows)

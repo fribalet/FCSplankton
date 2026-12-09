@@ -14,7 +14,7 @@ scatter_to_diameter(
 \arguments{
 \item{norm_scatter}{Forward scatter normalized to 1 um beads (linear scale).}
 
-\item{instrument}{Instrument name in the calibration table (default "Penny").}
+\item{instrument}{Instrument name in the calibration table: "Penny" (default) or "Leo".}
 
 \item{index}{Refractive index: "mid" (1.38, default), "lwr" (1.41) or "upr" (1.36).}
 
