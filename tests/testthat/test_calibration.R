@@ -40,32 +40,44 @@ test_that("Reference values", {
 
 test_that("Indices are ordered and the conversion is monotonic", {
   s <- 10^seq(-5, log10(50), length.out = 2000)
-  lwr <- scatter_to_diameter(s, index = "lwr")
-  mid <- scatter_to_diameter(s, index = "mid")
-  upr <- scatter_to_diameter(s, index = "upr")
-  # ordered where no index is clamped (each clamps to its own 0.2 um / 10 um end value)
+  lwr <- suppressWarnings(scatter_to_diameter(s, index = "lwr"))
+  mid <- suppressWarnings(scatter_to_diameter(s, index = "mid"))
+  upr <- suppressWarnings(scatter_to_diameter(s, index = "upr"))
+  # ordered within the calibrated range of all three indices
   calib <- read_scatter_calib()
   calib <- calib[calib$instrument == "Penny" & calib$variable == "diameter", ]
   inside <- s >= max(calib$scatter_min) & s <= min(calib$scatter_max)
   expect_true(all(lwr[inside] < mid[inside] & mid[inside] < upr[inside]))
-  for (d in list(lwr, mid, upr)) expect_true(all(diff(d) >= 0))
+  for (d in list(lwr, mid, upr)) expect_true(all(diff(d) > 0))
 })
 
 test_that("Qc follows from diameter (0.261 * V^0.860)", {
   s <- 10^seq(-4, 1, length.out = 100)
   for (inst in c("Penny", "Leo")) {
     for (index in c("lwr", "mid", "upr")) {
-      d <- scatter_to_diameter(s, inst, index)
-      expect_equal(scatter_to_qc(s, inst, index), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
+      d <- suppressWarnings(scatter_to_diameter(s, inst, index))
+      expect_equal(suppressWarnings(scatter_to_qc(s, inst, index)), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
     }
   }
 })
 
-test_that("Scatter outside the calibrated range is clamped", {
+test_that("Scatter outside the calibrated range is extrapolated with a warning", {
   calib <- read_scatter_calib()
+  for (i in seq_len(nrow(calib))) {
+    r <- calib[i, ]
+    s <- 10^seq(-8, 4, length.out = 500)
+    y <- suppressWarnings(scatter_poly(s, r$instrument, r$index, r$variable, calib))
+    expect_true(all(is.finite(y) & y > 0))
+    expect_true(all(diff(y) > 0))
+  }
   row <- calib[calib$instrument == "Penny" & calib$index == "mid" & calib$variable == "diameter", ]
-  expect_equal(scatter_to_diameter(c(1e-8, row$scatter_min)), rep(scatter_to_diameter(row$scatter_min), 2))
-  expect_equal(scatter_to_diameter(c(1e3, row$scatter_max)), rep(scatter_to_diameter(row$scatter_max), 2))
+  expect_silent(scatter_to_diameter(c(row$scatter_min, 1, row$scatter_max)))
+  expect_warning(d <- scatter_to_diameter(c(row$scatter_min / 10, 1, row$scatter_max * 10, row$scatter_max * 20)),
+                 "3 of 4 particles \\(1 below, 2 above\\)")
+  expect_true(d[1] < scatter_to_diameter(row$scatter_min))
+  expect_true(d[3] > 10 & d[4] > d[3])
+  expect_warning(z <- scatter_to_diameter(c(0, -1, 1)), "2 particles have non-positive scatter")
+  expect_true(all(is.na(z[1:2])) && !is.na(z[3]))
   expect_true(is.na(scatter_to_diameter(NA)))
   expect_error(scatter_to_diameter(1, instrument = "Influx 3"))
 })

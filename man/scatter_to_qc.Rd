@@ -21,6 +21,6 @@ Carbon quota (pgC per cell).
 \description{
 Carbon quota of a sphere with the diameter given by
 \code{scatter_to_diameter()}: \code{Qc = 0.261 V^0.860} (Menden-Deuer and
-Lessard 2000). Normalized scatter outside the calibrated range is clamped to
-its limits.
+Lessard 2000). Scatter outside the calibrated range is extrapolated with a
+warning, as in \code{scatter_to_diameter()}.
 }

@@ -20,7 +20,11 @@ read_scatter_calib <- function(path = NULL) {
 #' Convert normalized forward scatter to cell diameter
 #'
 #' \code{log10(d) = a0 + a1 x + a2 x^2 + a3 x^3}, with \code{x = log10(norm_scatter)}.
-#' Normalized scatter outside the calibrated range is clamped to its limits.
+#' The polynomial is fitted to Mie diameters of 0.2-10 um (normalized scatter
+#' \code{scatter_min} to \code{scatter_max} in the calibration table). Scatter
+#' outside that range is extrapolated, not clamped, and a warning gives the number
+#' of particles whose estimate is outside the validated range. Non-positive
+#' scatter returns NA.
 #'
 #' @param norm_scatter Forward scatter normalized to 1 um beads (linear scale).
 #' @param instrument Instrument name in the calibration table: "Penny" (default) or "Leo".
@@ -36,8 +40,8 @@ scatter_to_diameter <- function(norm_scatter, instrument = "Penny", index = "mid
 #'
 #' Carbon quota of a sphere with the diameter given by
 #' \code{scatter_to_diameter()}: \code{Qc = 0.261 V^0.860} (Menden-Deuer and
-#' Lessard 2000). Normalized scatter outside the calibrated range is clamped to
-#' its limits.
+#' Lessard 2000). Scatter outside the calibrated range is extrapolated with a
+#' warning, as in \code{scatter_to_diameter()}.
 #'
 #' @inheritParams scatter_to_diameter
 #' @return Carbon quota (pgC per cell).
@@ -53,7 +57,22 @@ scatter_poly <- function(norm_scatter, instrument, index, variable, calib) {
     stop("no scatter calibration for instrument ", instrument, ", index ", index, ", ", variable)
   }
   a <- as.numeric(row[1, grep("^a[0-9]+$", names(row))])
-  s <- pmin(pmax(norm_scatter, row$scatter_min), row$scatter_max)
+  s <- norm_scatter
+  ok <- !is.na(s)
+  below <- sum(ok & s > 0 & s < row$scatter_min)
+  above <- sum(ok & s > row$scatter_max)
+  nonpos <- sum(ok & s <= 0)
+  if (below + above > 0) {
+    warning(below + above, " of ", sum(ok), " particles (", below, " below, ", above,
+            " above) have normalized scatter outside the calibrated range (",
+            signif(row$scatter_min, 3), " to ", signif(row$scatter_max, 3),
+            ", 0.2-10 um) for ", instrument, " ", index, ": ", variable,
+            " is extrapolated and not validated", call. = FALSE)
+  }
+  if (nonpos > 0) {
+    warning(nonpos, " particles have non-positive scatter: ", variable, " set to NA", call. = FALSE)
+  }
+  s[ok & s <= 0] <- NA
   x <- log10(s)
   y <- rep(a[length(a)], length(x))
   for (k in rev(seq_len(length(a) - 1))) y <- y * x + a[k]

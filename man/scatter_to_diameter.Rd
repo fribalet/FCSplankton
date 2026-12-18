@@ -25,5 +25,9 @@ Equivalent spherical diameter (um).
 }
 \description{
 \code{log10(d) = a0 + a1 x + a2 x^2 + a3 x^3}, with \code{x = log10(norm_scatter)}.
-Normalized scatter outside the calibrated range is clamped to its limits.
+The polynomial is fitted to Mie diameters of 0.2-10 um (normalized scatter
+\code{scatter_min} to \code{scatter_max} in the calibration table). Scatter
+outside that range is extrapolated, not clamped, and a warning gives the number
+of particles whose estimate is outside the validated range. Non-positive
+scatter returns NA.
 }
