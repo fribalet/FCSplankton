@@ -11,12 +11,15 @@ Named character vector of refractive index aliases (lwr, mid, upr),
 REFRAC_INDEX
 }
 \description{
-\code{upr} (1.36) for Prochlorococcus, \code{mid} (1.38) for every other
-population. Chosen so that field carbon quotas agree with SeaFlow, which uses
-\code{lwr} (1.41) for cyanobacteria and \code{mid} for picoeukaryotes (popcycle
-\code{REFRAC_INDEX}). On SeaFlow-Influx field matchups the median SeaFlow/Influx
-diameter ratio is then 0.96 for Prochlorococcus and 1.10 for Synechococcus and
-picoeukaryotes. This harmonizes the two instruments; it is not a statement on
-the true refractive index of each population (Influx at \code{mid} reproduces
-culture diameters).
+\code{upr} (1.36) for Prochlorococcus and heterotrophic bacteria, \code{mid}
+(1.38) for every other population. Chosen so that field carbon quotas agree
+with SeaFlow, which uses \code{lwr} (1.41) for cyanobacteria and \code{mid}
+for picoeukaryotes (popcycle \code{REFRAC_INDEX}). On SeaFlow-Influx field
+matchups the median SeaFlow/Influx diameter ratio is then 0.96 for
+Prochlorococcus and 1.10 for Synechococcus and picoeukaryotes. Bacteria, which
+SeaFlow does not measure, follow Prochlorococcus (same size range, same
+samples); with \code{CARBON_VOLUME} (Norland 1993) the median field bacterial
+carbon quota is then about 11 fgC per cell (median diameter 0.41 um). This
+harmonizes the instruments; it is not a statement on the true refractive index
+of each population (Influx at \code{mid} reproduces culture diameters).
 }

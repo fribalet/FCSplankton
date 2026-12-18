@@ -5,12 +5,16 @@ setwd("PATH/TO/PROJECT/")
 
 unstained <- FALSE
 
-## Instrument ("Penny" or "Leo") and refractive index of each population.
-## REFRAC_INDEX: upr (1.36) for Prochlorococcus, mid (1.38) for all other
-## populations, so that carbon quotas agree with SeaFlow in the field. A single
-## alias ("lwr", "mid" or "upr") applies the same index to all populations.
+## Instrument ("Penny" or "Leo"), refractive index and carbon-to-volume
+## relationship of each population.
+## REFRAC_INDEX: upr (1.36) for Prochlorococcus and bacteria, mid (1.38) for all
+## other populations, so that carbon quotas agree with SeaFlow in the field. A
+## single alias ("lwr", "mid" or "upr") applies the same index to all populations.
+## CARBON_VOLUME: Qc = 0.120 V^0.72 for bacteria (Norland 1993), Qc = 0.261 V^0.860
+## for all other populations (Menden-Deuer and Lessard 2000).
 instrument <- "Penny"
 refracindex <- REFRAC_INDEX
+carbonvolume <- CARBON_VOLUME
 
 ### Load Data
 
@@ -18,6 +22,7 @@ refracindex <- REFRAC_INDEX
 calib <- read_scatter_calib()
 calib[calib$instrument == instrument, c("index", "np", "variable", "scatter_min", "scatter_max")]
 refracindex
+carbonvolume
 
 ## Load metadata
 meta <- read_csv("metadata.txt")
@@ -113,11 +118,12 @@ for(folder_name in folder){
 
     # Convert scatter to Qc. The scatter calibration normalizes to the geometric mean
     # of bead scatter, so the same is done here. Each population uses its own
-    # refractive index (refracindex; scatter outside the calibrated range is
-    # extrapolated with a warning)
+    # refractive index (refracindex) and carbon-to-volume relationship
+    # (carbonvolume); scatter outside the calibrated range is extrapolated with a
+    # warning
     beads_scatter_gm <- exp(mean(log(beads$scatter[beads$scatter > 0])))
     fcs$norm.scatter.gm <- fcs$scatter / beads_scatter_gm
-    fcs$quotas <- scatter_to_qc_by_pop(fcs$norm.scatter.gm, fcs$pop, instrument = instrument, refracindex = refracindex, calib = calib)
+    fcs$quotas <- scatter_to_qc_by_pop(fcs$norm.scatter.gm, fcs$pop, instrument = instrument, refracindex = refracindex, carbonvolume = carbonvolume, calib = calib)
 
     # Select wanted and remove unwanted populations
     if(folder_name == "unstained") fcs.pop <- dplyr::filter(fcs, pop != "unknown" & pop != "beads")
@@ -125,12 +131,12 @@ for(folder_name in folder){
 
     # The stained bacteria gate also contains Prochlorococcus, which is subtracted
     # below. For that subtraction, Prochlorococcus is also binned with the
-    # refractive index of bacteria (pop "prochloro_bacteria_index", dropped after
-    # the correction)
+    # refractive index and carbon-to-volume relationship of bacteria (pop
+    # "prochloro_bacteria_index", dropped after the correction)
     if(folder_name == "unstained" & !unstained & any(fcs.pop$pop == "prochloro")){
       fcs.pop$pop <- as.character(fcs.pop$pop)
       pro_b <- dplyr::filter(fcs.pop, pop == "prochloro")
-      pro_b$quotas <- scatter_to_qc_by_pop(pro_b$norm.scatter.gm, rep("bacteria", nrow(pro_b)), instrument = instrument, refracindex = refracindex, calib = calib)
+      pro_b$quotas <- scatter_to_qc_by_pop(pro_b$norm.scatter.gm, rep("bacteria", nrow(pro_b)), instrument = instrument, refracindex = refracindex, carbonvolume = carbonvolume, calib = calib)
       pro_b$pop <- "prochloro_bacteria_index"
       fcs.pop <- dplyr::bind_rows(fcs.pop, pro_b)
     }
@@ -166,7 +172,7 @@ clmn <- grep("^\\[.*?)$", names(DIST))
 PSD_all <- cyano_psd <- DIST %>%
   dplyr::filter(stain!=1 & pop != "prochloro_bacteria_index") # Only include unstained populations. Bacteria samples will be added back during the correction step.
 
-# Prochlorococcus binned with the refractive index of bacteria, so that its bins
+# Prochlorococcus binned with the conversion of bacteria, so that its bins
 # match those of the stained bacteria gate
 pro <- DIST%>%
   dplyr::filter(pop == "prochloro_bacteria_index" & stain!=1)
@@ -254,8 +260,9 @@ PSD <- dplyr::filter(PSD_long,pop!="bacteria")    # remove uncorrected bacteria 
 PSD$pop[PSD$pop=="corrected_bacteria"]<-"bacteria" # rename corrected_bacteria to bacteria
 }
 
-# Equivalent spherical diameter of each carbon quota bin (inverse of Qc = 0.261 * V^0.860)
-PSD[,"esd"] <- 2 * (3 / (4 * pi) * (PSD$Qc / 0.261)^(1 / 0.860))^(1 / 3)
+# Equivalent spherical diameter of each carbon quota bin (inverse of the
+# carbon-to-volume relationship of each population)
+PSD[,"esd"] <- qc_to_diameter(PSD$Qc, PSD$pop, carbonvolume)
 PSD[1:3,]
 
 ###  Save PSD data in a .csv file

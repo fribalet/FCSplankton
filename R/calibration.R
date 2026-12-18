@@ -81,21 +81,24 @@ scatter_poly <- function(norm_scatter, instrument, index, variable, calib) {
 
 #' Default refractive index of each Influx population
 #'
-#' \code{upr} (1.36) for Prochlorococcus, \code{mid} (1.38) for every other
-#' population. Chosen so that field carbon quotas agree with SeaFlow, which uses
-#' \code{lwr} (1.41) for cyanobacteria and \code{mid} for picoeukaryotes (popcycle
-#' \code{REFRAC_INDEX}). On SeaFlow-Influx field matchups the median SeaFlow/Influx
-#' diameter ratio is then 0.96 for Prochlorococcus and 1.10 for Synechococcus and
-#' picoeukaryotes. This harmonizes the two instruments; it is not a statement on
-#' the true refractive index of each population (Influx at \code{mid} reproduces
-#' culture diameters).
+#' \code{upr} (1.36) for Prochlorococcus and heterotrophic bacteria, \code{mid}
+#' (1.38) for every other population. Chosen so that field carbon quotas agree
+#' with SeaFlow, which uses \code{lwr} (1.41) for cyanobacteria and \code{mid}
+#' for picoeukaryotes (popcycle \code{REFRAC_INDEX}). On SeaFlow-Influx field
+#' matchups the median SeaFlow/Influx diameter ratio is then 0.96 for
+#' Prochlorococcus and 1.10 for Synechococcus and picoeukaryotes. Bacteria, which
+#' SeaFlow does not measure, follow Prochlorococcus (same size range, same
+#' samples); with \code{CARBON_VOLUME} (Norland 1993) the median field bacterial
+#' carbon quota is then about 11 fgC per cell (median diameter 0.41 um). This
+#' harmonizes the instruments; it is not a statement on the true refractive index
+#' of each population (Influx at \code{mid} reproduces culture diameters).
 #'
 #' @format Named character vector of refractive index aliases (lwr, mid, upr),
 #'   one per population.
 #' @export
 REFRAC_INDEX <- c(prochloro = "upr", synecho = "mid", croco = "mid",
                   picoeuk = "mid", "small-picoeuk" = "mid", "large-picoeuk" = "mid",
-                  bacteria = "mid", beads = "mid", unknown = "mid")
+                  bacteria = "upr", beads = "mid", unknown = "mid")
 
 #' Refractive index alias for each population
 #'
@@ -122,29 +125,87 @@ refrac_index_for_pops <- function(refracindex = REFRAC_INDEX, pops = names(REFRA
   out
 }
 
+#' Carbon-to-volume relationship of each population
+#'
+#' \code{Qc = a V^b}, with \code{Qc} in pgC per cell and \code{V} in um^3.
+#' \code{default} applies to every population not listed: Menden-Deuer and Lessard
+#' (2000), \code{a = 0.261}, \code{b = 0.860}. Heterotrophic bacteria use Norland
+#' (1993), \code{Qc = 120 V^0.72} fgC, i.e. \code{a = 0.120}, \code{b = 0.72}.
+#'
+#' @format Named list of numeric vectors \code{c(a, b)}, one per population, plus
+#'   \code{default}.
+#' @export
+CARBON_VOLUME <- list(default = c(a = 0.261, b = 0.860),
+                      bacteria = c(a = 0.120, b = 0.72))
+
+#' Carbon-to-volume coefficients for each population
+#'
+#' @param pops Population names.
+#' @param carbonvolume Named list of \code{c(a, b)}, such as \code{CARBON_VOLUME};
+#'   populations not listed use \code{default}.
+#' @return Named list of \code{c(a, b)}, one per population.
+#' @export
+carbon_volume_for_pops <- function(pops, carbonvolume = CARBON_VOLUME) {
+  if (is.null(carbonvolume$default)) stop("carbonvolume must have a 'default' element")
+  out <- lapply(pops, function(p) if (!is.null(carbonvolume[[p]])) carbonvolume[[p]] else carbonvolume$default)
+  stats::setNames(out, pops)
+}
+
+#' Convert diameter to carbon quota and back, by population
+#'
+#' \code{Qc = a V^b} with \code{V = pi / 6 d^3}, using the relationship of each
+#' population (\code{CARBON_VOLUME}).
+#'
+#' @param diameter Equivalent spherical diameter (um).
+#' @param qc Carbon quota (pgC per cell).
+#' @param pop Population of each value (one name, or same length as the values).
+#' @param carbonvolume Named list of \code{c(a, b)} (see \code{carbon_volume_for_pops()}).
+#' @return Carbon quota (pgC per cell) or diameter (um).
+#' @export
+diameter_to_qc <- function(diameter, pop, carbonvolume = CARBON_VOLUME) {
+  cv <- cv_per_value(length(diameter), pop, carbonvolume)
+  cv$a * (pi / 6 * diameter^3)^cv$b
+}
+
+#' @rdname diameter_to_qc
+#' @export
+qc_to_diameter <- function(qc, pop, carbonvolume = CARBON_VOLUME) {
+  cv <- cv_per_value(length(qc), pop, carbonvolume)
+  (6 / pi * (qc / cv$a)^(1 / cv$b))^(1 / 3)
+}
+
+cv_per_value <- function(n, pop, carbonvolume) {
+  pop <- as.character(pop)
+  if (length(pop) == 1) pop <- rep(pop, n)
+  if (length(pop) != n) stop("pop must have length 1 or the same length as the values")
+  a <- b <- rep(NA_real_, n)
+  pops <- unique(pop[!is.na(pop)])
+  cv <- carbon_volume_for_pops(pops, carbonvolume)
+  for (p in pops) {
+    k <- which(pop == p)
+    a[k] <- cv[[p]][["a"]]
+    b[k] <- cv[[p]][["b"]]
+  }
+  list(a = a, b = b)
+}
+
 #' Convert normalized forward scatter to diameter or carbon quota, by population
 #'
-#' Each particle is converted with the refractive index of its population
-#' (\code{REFRAC_INDEX} by default), using \code{scatter_to_diameter()} or
-#' \code{scatter_to_qc()}.
+#' Each particle is converted to diameter with the refractive index of its
+#' population (\code{REFRAC_INDEX} by default, see \code{scatter_to_diameter()}),
+#' and diameter to carbon quota with the carbon-to-volume relationship of its
+#' population (\code{CARBON_VOLUME}: Menden-Deuer and Lessard 2000, Norland 1993
+#' for bacteria).
 #'
 #' @inheritParams scatter_to_diameter
 #' @param pop Population label of each particle (same length as \code{norm_scatter}).
 #' @param refracindex One alias for all populations, or a vector named by
 #'   population (see \code{refrac_index_for_pops()}).
+#' @param carbonvolume Carbon-to-volume relationship of each population (see
+#'   \code{carbon_volume_for_pops()}).
 #' @return Equivalent spherical diameter (um) or carbon quota (pgC per cell).
 #' @export
 scatter_to_diameter_by_pop <- function(norm_scatter, pop, instrument = "Penny", refracindex = REFRAC_INDEX, calib = NULL) {
-  scatter_poly_by_pop(norm_scatter, pop, instrument, refracindex, "diameter", calib)
-}
-
-#' @rdname scatter_to_diameter_by_pop
-#' @export
-scatter_to_qc_by_pop <- function(norm_scatter, pop, instrument = "Penny", refracindex = REFRAC_INDEX, calib = NULL) {
-  scatter_poly_by_pop(norm_scatter, pop, instrument, refracindex, "Qc", calib)
-}
-
-scatter_poly_by_pop <- function(norm_scatter, pop, instrument, refracindex, variable, calib) {
   if (length(pop) != length(norm_scatter)) stop("pop and norm_scatter must have the same length")
   if (is.null(calib)) calib <- read_scatter_calib()
   pop <- as.character(pop)
@@ -155,11 +216,19 @@ scatter_poly_by_pop <- function(norm_scatter, pop, instrument, refracindex, vari
   for (p in pops) {
     k <- which(pop == p)
     out[k] <- withCallingHandlers(
-      scatter_poly(norm_scatter[k], instrument, idx[[p]], variable, calib),
+      scatter_poly(norm_scatter[k], instrument, idx[[p]], "diameter", calib),
       warning = function(w) {
         warning(p, ": ", conditionMessage(w), call. = FALSE)
         invokeRestart("muffleWarning")
       })
   }
   out
+}
+
+#' @rdname scatter_to_diameter_by_pop
+#' @export
+scatter_to_qc_by_pop <- function(norm_scatter, pop, instrument = "Penny", refracindex = REFRAC_INDEX,
+                                 carbonvolume = CARBON_VOLUME, calib = NULL) {
+  d <- scatter_to_diameter_by_pop(norm_scatter, pop, instrument, refracindex, calib)
+  diameter_to_qc(d, pop, carbonvolume)
 }

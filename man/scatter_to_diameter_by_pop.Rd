@@ -18,6 +18,7 @@ scatter_to_qc_by_pop(
   pop,
   instrument = "Penny",
   refracindex = REFRAC_INDEX,
+  carbonvolume = CARBON_VOLUME,
   calib = NULL
 )
 }
@@ -32,12 +33,17 @@ scatter_to_qc_by_pop(
 population (see \code{refrac_index_for_pops()}).}
 
 \item{calib}{Optional calibration table from \code{read_scatter_calib()}.}
+
+\item{carbonvolume}{Carbon-to-volume relationship of each population (see
+\code{carbon_volume_for_pops()}).}
 }
 \value{
 Equivalent spherical diameter (um) or carbon quota (pgC per cell).
 }
 \description{
-Each particle is converted with the refractive index of its population
-(\code{REFRAC_INDEX} by default), using \code{scatter_to_diameter()} or
-\code{scatter_to_qc()}.
+Each particle is converted to diameter with the refractive index of its
+population (\code{REFRAC_INDEX} by default, see \code{scatter_to_diameter()}),
+and diameter to carbon quota with the carbon-to-volume relationship of its
+population (\code{CARBON_VOLUME}: Menden-Deuer and Lessard 2000, Norland 1993
+for bacteria).
 }

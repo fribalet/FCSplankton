@@ -7,9 +7,12 @@ project <- basename(getwd())
 PSD_all <- read_csv(paste0("Influx_", project,"_PSD.csv"))
 PSD_all[1:3,]
 
-# Note for conversion from carbon per cell to equivalent spherical diameter
+# Conversion from carbon per cell to equivalent spherical diameter, with the same
+# carbon-to-volume relationships as in PSD.R (CARBON_VOLUME):
 # Menden-Deuer, S. & Lessard, E. J. Carbon to volume relationships for dinoflagellates, diatoms, and other protist plankton. Limnol. Oceanogr. 45, 569–579 (2000).
-d <- 0.261; e <- 0.860 # < 3000 µm3
+# Norland, S. The relationship between biomass and volume of bacteria. In Handbook of Methods in Aquatic Microbial Ecology, 303–307 (1993). Bacteria only.
+carbonvolume <- CARBON_VOLUME
+refracindex <- REFRAC_INDEX
 
 # Calculate cell abundance, biomass, carbon quota, and cell diameter
 influx_replicates <- PSD_all %>%
@@ -22,7 +25,7 @@ influx_replicates <- PSD_all %>%
     cell_abundance = sum(abundance_per_bin, na.rm = TRUE), # calculate cell abundance per population
     carbon_biomass = sum(biomass_per_bin, na.rm = TRUE)) %>% # calculate carbon biomass per population
   mutate(carbon_quota = carbon_biomass / cell_abundance, # calculate carbon per cell
-         diameter = round(2*(3/(4*base::pi)*(carbon_quota/d)^(1/e))^(1/3),5)) %>% # convert carbon per cell to equivalent spherical diameter
+         diameter = round(qc_to_diameter(carbon_quota, pop, carbonvolume),5)) %>% # convert carbon per cell to equivalent spherical diameter
   arrange(time)
 
 # Average data of sample replicates
@@ -51,4 +54,4 @@ project <- basename(getwd())
 cruise <- "" # Cruise ID (ex. KM1906); leave blank if samples were not collected during a cruise
 cruise_keywords <- "" # Cruise keywords, alternate cruise names commonly referred to (ex. "Gradients 2, Gradients 2017, NPSG, Thomas G. Thompson") or any relevant geographical, personal, dataset specific keywords for querying data
 
-cmap_convert(data = influx , cruise, cruise_keywords, project, version = "v1.0", refracindex = REFRAC_INDEX) # same refracindex as in PSD.R
+cmap_convert(data = influx , cruise, cruise_keywords, project, version = "v1.0", refracindex = refracindex, carbonvolume = carbonvolume) # same as in PSD.R

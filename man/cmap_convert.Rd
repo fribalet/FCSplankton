@@ -10,7 +10,8 @@ cmap_convert(
   cruise_keywords,
   project,
   version = "v1.0",
-  refracindex = REFRAC_INDEX
+  refracindex = REFRAC_INDEX,
+  carbonvolume = CARBON_VOLUME
 )
 }
 \arguments{
@@ -27,6 +28,9 @@ cmap_convert(
 \item{refracindex}{Refractive index used for each population in PSD.R: one
 alias ("lwr", "mid" or "upr") for all populations, or a vector named by
 population (default \code{REFRAC_INDEX}). Used in the metadata text.}
+
+\item{carbonvolume}{Carbon-to-volume relationship used for each population in
+PSD.R (default \code{CARBON_VOLUME}). Used in the metadata text.}
 }
 \value{
 None

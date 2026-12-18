@@ -8,13 +8,15 @@
 #' @param refracindex Refractive index used for each population in PSD.R: one
 #'   alias ("lwr", "mid" or "upr") for all populations, or a vector named by
 #'   population (default \code{REFRAC_INDEX}). Used in the metadata text.
+#' @param carbonvolume Carbon-to-volume relationship used for each population in
+#'   PSD.R (default \code{CARBON_VOLUME}). Used in the metadata text.
 #' @return None
 #' @examples
 #' \dontrun{
 #' csv_convert(db, meta, path)
 #' }
 #' @export
-cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0", refracindex = REFRAC_INDEX) {
+cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0", refracindex = REFRAC_INDEX, carbonvolume = CARBON_VOLUME) {
 
   ## FORMAT DATA
 
@@ -35,6 +37,12 @@ cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0
   data_pop <- str_sort(unique(data$pop))
   pop_index <- refrac_index_for_pops(refracindex, data_pop)
   index_value <- c(lwr = "1.41", mid = "1.38", upr = "1.36")
+  pop_cv <- carbon_volume_for_pops(data_pop, carbonvolume)
+  cv_ref <- function(cv) {
+    if (isTRUE(all.equal(unname(cv), c(0.261, 0.860)))) return("Menden-Deuer and Lessard 2000")
+    if (isTRUE(all.equal(unname(cv), c(0.120, 0.72)))) return("Norland 1993")
+    "user-defined"
+  }
   str_sub(data_pop, 1, 1) <- str_sub(data_pop, 1, 1) %>% str_to_upper()
 
   # anchor population name to subset correct population names based on matching the beginning of population names
@@ -72,14 +80,15 @@ cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0
   # run through loop to add all the population dependent variable metadata
   for(i in 1:length(pop)){
     IR <- index_value[[pop_index[[i]]]]
+    cv <- pop_cv[[i]]
 
     long_cell_abundance[[i]] <- paste0("abundance of ", pop[i], "-like particles")
     long_diameter[[i]] <- paste0("diameter of ", pop[i], "-like particles")
     long_carbon_quota[[i]] <- paste0("carbon quota of ", pop[i], "-like particles")
     long_carbon_biomass[[i]] <- paste0("carbon biomass of ", pop[i], " population")
     comment_cell_abundance[[i]] <- paste(pop[i], "cell abundance, number of particles divided by the volume of sample, see https://github.com/fribalet/FCSplankton for more details")
-    comment_diameter[[i]] <- paste(pop[i], "cell diameter from forward scatter normalized to 1 micron beads, using a third-degree polynomial fitted to Mie theory with an index of refraction of", IR, "for phytoplankton and 1.3371 for seawater, see https://github.com/fribalet/FCSplankton for more details")
-    comment_carbon_quota[[i]] <- paste(pop[i], "carbon content based on the equation pgC cell-1 = 0.261 x Volume^0.860, where Volume is calculated from cell diameter (Mie-based, using refractive index of", IR, "for phytoplankton) assuming spherical particle; see https://github.com/seaflow-uw/fsc-poc-calibration for more details")
+    comment_diameter[[i]] <- paste(pop[i], "cell diameter from forward scatter normalized to 1 micron beads, using a third-degree polynomial fitted to Mie theory with an index of refraction of", IR, "for cells and 1.3371 for seawater, see https://github.com/fribalet/FCSplankton for more details")
+    comment_carbon_quota[[i]] <- paste0(pop[i], " carbon content based on the equation pgC cell-1 = ", cv[["a"]], " x Volume^", cv[["b"]], " (", cv_ref(cv), "), where Volume is calculated from cell diameter (Mie-based, using refractive index of ", IR, ") assuming spherical particle; see https://github.com/fribalet/FCSplankton for more details")
     comment_carbon_biomass[[i]] <- paste(pop[i], "carbon biomass = cell abundance x carbon content")
     keyword_cell_abundance[[i]] <- paste(pop[i],"abundance, cell concentration, cell abundance,", core)
     keyword_diameter[[i]] <- paste(pop[i],"cell size, diameter, equivalent spherical diameter, ESD,", core)
