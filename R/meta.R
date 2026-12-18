@@ -5,13 +5,16 @@
 #' @param cruise_keywords cruise keywords, if any (otherwise NA).
 #' @param project cruise name, if any (otherwise NA).
 #' @param version Version of the dataset.
+#' @param refracindex Refractive index used for each population in PSD.R: one
+#'   alias ("lwr", "mid" or "upr") for all populations, or a vector named by
+#'   population (default \code{REFRAC_INDEX}). Used in the metadata text.
 #' @return None
 #' @examples
 #' \dontrun{
 #' csv_convert(db, meta, path)
 #' }
 #' @export
-cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0") {
+cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0", refracindex = REFRAC_INDEX) {
 
   ## FORMAT DATA
 
@@ -30,6 +33,8 @@ cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0
 
   # get unique population names from dataset
   data_pop <- str_sort(unique(data$pop))
+  pop_index <- refrac_index_for_pops(refracindex, data_pop)
+  index_value <- c(lwr = "1.41", mid = "1.38", upr = "1.36")
   str_sub(data_pop, 1, 1) <- str_sub(data_pop, 1, 1) %>% str_to_upper()
 
   # anchor population name to subset correct population names based on matching the beginning of population names
@@ -66,8 +71,7 @@ cmap_convert <- function(data, cruise, cruise_keywords, project, version = "v1.0
 
   # run through loop to add all the population dependent variable metadata
   for(i in 1:length(pop)){
-    RI <- "mid refractive index"
-    IR <- "1.38"
+    IR <- index_value[[pop_index[[i]]]]
 
     long_cell_abundance[[i]] <- paste0("abundance of ", pop[i], "-like particles")
     long_diameter[[i]] <- paste0("diameter of ", pop[i], "-like particles")

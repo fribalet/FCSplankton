@@ -78,3 +78,88 @@ scatter_poly <- function(norm_scatter, instrument, index, variable, calib) {
   for (k in rev(seq_len(length(a) - 1))) y <- y * x + a[k]
   10^y
 }
+
+#' Default refractive index of each Influx population
+#'
+#' \code{upr} (1.36) for Prochlorococcus, \code{mid} (1.38) for every other
+#' population. Chosen so that field carbon quotas agree with SeaFlow, which uses
+#' \code{lwr} (1.41) for cyanobacteria and \code{mid} for picoeukaryotes (popcycle
+#' \code{REFRAC_INDEX}). On SeaFlow-Influx field matchups the median SeaFlow/Influx
+#' diameter ratio is then 0.96 for Prochlorococcus and 1.10 for Synechococcus and
+#' picoeukaryotes. This harmonizes the two instruments; it is not a statement on
+#' the true refractive index of each population (Influx at \code{mid} reproduces
+#' culture diameters).
+#'
+#' @format Named character vector of refractive index aliases (lwr, mid, upr),
+#'   one per population.
+#' @export
+REFRAC_INDEX <- c(prochloro = "upr", synecho = "mid", croco = "mid",
+                  picoeuk = "mid", "small-picoeuk" = "mid", "large-picoeuk" = "mid",
+                  bacteria = "mid", beads = "mid", unknown = "mid")
+
+#' Refractive index alias for each population
+#'
+#' @param refracindex Either one alias ("lwr", "mid" or "upr") applied to all
+#'   populations, or a character vector named by population, such as
+#'   \code{REFRAC_INDEX}.
+#' @param pops Population names.
+#' @return Character vector of aliases named by population.
+#' @export
+refrac_index_for_pops <- function(refracindex = REFRAC_INDEX, pops = names(REFRAC_INDEX)) {
+  refracindex <- unlist(refracindex)
+  if (length(refracindex) == 1 && is.null(names(refracindex))) {
+    refracindex <- stats::setNames(rep(refracindex, length(pops)), pops)
+  }
+  if (is.null(names(refracindex))) stop("refracindex must be one alias or a vector named by population")
+  missing_pops <- setdiff(pops, names(refracindex))
+  if (length(missing_pops) > 0) {
+    stop("no refractive index for population(s): ", paste(missing_pops, collapse = ", "))
+  }
+  out <- refracindex[pops]
+  if (!all(out %in% c("lwr", "mid", "upr"))) {
+    stop("refractive index must be lwr, mid or upr, got: ", paste(unique(out[!out %in% c("lwr", "mid", "upr")]), collapse = ", "))
+  }
+  out
+}
+
+#' Convert normalized forward scatter to diameter or carbon quota, by population
+#'
+#' Each particle is converted with the refractive index of its population
+#' (\code{REFRAC_INDEX} by default), using \code{scatter_to_diameter()} or
+#' \code{scatter_to_qc()}.
+#'
+#' @inheritParams scatter_to_diameter
+#' @param pop Population label of each particle (same length as \code{norm_scatter}).
+#' @param refracindex One alias for all populations, or a vector named by
+#'   population (see \code{refrac_index_for_pops()}).
+#' @return Equivalent spherical diameter (um) or carbon quota (pgC per cell).
+#' @export
+scatter_to_diameter_by_pop <- function(norm_scatter, pop, instrument = "Penny", refracindex = REFRAC_INDEX, calib = NULL) {
+  scatter_poly_by_pop(norm_scatter, pop, instrument, refracindex, "diameter", calib)
+}
+
+#' @rdname scatter_to_diameter_by_pop
+#' @export
+scatter_to_qc_by_pop <- function(norm_scatter, pop, instrument = "Penny", refracindex = REFRAC_INDEX, calib = NULL) {
+  scatter_poly_by_pop(norm_scatter, pop, instrument, refracindex, "Qc", calib)
+}
+
+scatter_poly_by_pop <- function(norm_scatter, pop, instrument, refracindex, variable, calib) {
+  if (length(pop) != length(norm_scatter)) stop("pop and norm_scatter must have the same length")
+  if (is.null(calib)) calib <- read_scatter_calib()
+  pop <- as.character(pop)
+  out <- rep(NA_real_, length(norm_scatter))
+  pops <- unique(pop[!is.na(pop)])
+  if (length(pops) == 0) return(out)
+  idx <- refrac_index_for_pops(refracindex, pops)
+  for (p in pops) {
+    k <- which(pop == p)
+    out[k] <- withCallingHandlers(
+      scatter_poly(norm_scatter[k], instrument, idx[[p]], variable, calib),
+      warning = function(w) {
+        warning(p, ": ", conditionMessage(w), call. = FALSE)
+        invokeRestart("muffleWarning")
+      })
+  }
+  out
+}

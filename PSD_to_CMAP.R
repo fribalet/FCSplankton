@@ -38,9 +38,9 @@ influx <- influx_replicates %>%
     #carbon_biomass_std_dev = sd(carbon_biomass, na.rm = TRUE), # calculate standard deviation of carbon_biomass per population
     carbon_quota = mean(carbon_quota), # calculate carbon per cell
     #carbon_quota_std_dev = sd(carbon_quota, na.rm = TRUE), # calculate standard deviation of carbon_quota per population
-    diameter = mean(diameter, na.rm = TRUE)) # convert carbon per cell to equivalent spherical diameter
-    #diameter_std_dev = sd(diameter, na.rm = TRUE) # calculate standard deviation of carbon_quota per population
-    %>%
+    diameter = mean(diameter, na.rm = TRUE) # convert carbon per cell to equivalent spherical diameter
+    #diameter_std_dev = sd(diameter, na.rm = TRUE) # calculate standard deviation of diameter per population
+    ) %>%
   arrange(time)
 
 # Make sure time is in the proper format for CMAP
@@ -51,4 +51,4 @@ project <- basename(getwd())
 cruise <- "" # Cruise ID (ex. KM1906); leave blank if samples were not collected during a cruise
 cruise_keywords <- "" # Cruise keywords, alternate cruise names commonly referred to (ex. "Gradients 2, Gradients 2017, NPSG, Thomas G. Thompson") or any relevant geographical, personal, dataset specific keywords for querying data
 
-cmap_convert(data = influx , cruise, cruise_keywords, project, version = "v1.0")
+cmap_convert(data = influx , cruise, cruise_keywords, project, version = "v1.0", refracindex = REFRAC_INDEX) # same refracindex as in PSD.R

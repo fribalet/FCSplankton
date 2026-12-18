@@ -81,3 +81,27 @@ test_that("Scatter outside the calibrated range is extrapolated with a warning",
   expect_true(is.na(scatter_to_diameter(NA)))
   expect_error(scatter_to_diameter(1, instrument = "Influx 3"))
 })
+
+test_that("Default refractive index: upr for Prochlorococcus, mid for other populations", {
+  expect_equal(REFRAC_INDEX[["prochloro"]], "upr")
+  expect_true(all(REFRAC_INDEX[names(REFRAC_INDEX) != "prochloro"] == "mid"))
+  expect_equal(unname(refrac_index_for_pops(pops = c("prochloro", "synecho", "picoeuk"))), c("upr", "mid", "mid"))
+  expect_equal(unname(refrac_index_for_pops("lwr", c("prochloro", "picoeuk"))), c("lwr", "lwr"))
+  expect_error(refrac_index_for_pops(pops = "diatom"), "no refractive index")
+  expect_error(refrac_index_for_pops(c(prochloro = "high"), "prochloro"), "must be lwr, mid or upr")
+  expect_error(refrac_index_for_pops(c("mid", "upr"), "prochloro"), "named by population")
+})
+
+test_that("Conversion by population uses the index of each population", {
+  s <- c(0.004, 0.03, 0.6, 0.004, NA)
+  pop <- c("prochloro", "synecho", "picoeuk", "bacteria", "prochloro")
+  d <- scatter_to_diameter_by_pop(s, pop)
+  expect_equal(d[1], scatter_to_diameter(0.004, index = "upr"))
+  expect_equal(d[2:4], scatter_to_diameter(s[2:4], index = "mid"))
+  expect_true(is.na(d[5]))
+  expect_equal(scatter_to_qc_by_pop(s, pop), 0.261 * (pi / 6 * d^3)^0.860, tolerance = 1e-8)
+  expect_equal(scatter_to_qc_by_pop(s, pop, refracindex = "mid"), scatter_to_qc(s, index = "mid"))
+  expect_equal(scatter_to_qc_by_pop(s, pop, instrument = "Leo")[1], scatter_to_qc(0.004, "Leo", "upr"))
+  expect_warning(scatter_to_diameter_by_pop(c(1e-6, 1), c("prochloro", "synecho")), "^prochloro: 1 of 1 particles")
+  expect_error(scatter_to_qc_by_pop(1, c("prochloro", "synecho")), "same length")
+})

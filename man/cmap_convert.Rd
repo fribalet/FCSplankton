@@ -4,16 +4,29 @@
 \alias{cmap_convert}
 \title{Format Influx data into CAMP compatible format.}
 \usage{
-cmap_convert(data, cruise, project, version = "v1.0")
+cmap_convert(
+  data,
+  cruise,
+  cruise_keywords,
+  project,
+  version = "v1.0",
+  refracindex = REFRAC_INDEX
+)
 }
 \arguments{
 \item{data}{data from Influx.}
 
 \item{cruise}{cruise name, if any (otherwise NA).}
 
+\item{cruise_keywords}{cruise keywords, if any (otherwise NA).}
+
 \item{project}{cruise name, if any (otherwise NA).}
 
 \item{version}{Version of the dataset.}
+
+\item{refracindex}{Refractive index used for each population in PSD.R: one
+alias ("lwr", "mid" or "upr") for all populations, or a vector named by
+population (default \code{REFRAC_INDEX}). Used in the metadata text.}
 }
 \value{
 None

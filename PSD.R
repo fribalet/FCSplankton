@@ -5,11 +5,19 @@ setwd("PATH/TO/PROJECT/")
 
 unstained <- FALSE
 
+## Instrument ("Penny" or "Leo") and refractive index of each population.
+## REFRAC_INDEX: upr (1.36) for Prochlorococcus, mid (1.38) for all other
+## populations, so that carbon quotas agree with SeaFlow in the field. A single
+## alias ("lwr", "mid" or "upr") applies the same index to all populations.
+instrument <- "Penny"
+refracindex <- REFRAC_INDEX
+
 ### Load Data
 
 ## Load scatter calibration (degree-3 polynomials fitted to Mie theory, Influx "Penny")
 calib <- read_scatter_calib()
-calib[calib$instrument == "Penny", c("index", "np", "variable", "scatter_min", "scatter_max")]
+calib[calib$instrument == instrument, c("index", "np", "variable", "scatter_min", "scatter_max")]
+refracindex
 
 ## Load metadata
 meta <- read_csv("metadata.txt")
@@ -104,14 +112,28 @@ for(folder_name in folder){
     if(class(fcs) == "try-error") next
 
     # Convert scatter to Qc. The scatter calibration normalizes to the geometric mean
-    # of bead scatter, so the same is done here (refractive index 1.38; scatter
-    # outside the calibrated range is clamped)
+    # of bead scatter, so the same is done here. Each population uses its own
+    # refractive index (refracindex; scatter outside the calibrated range is
+    # extrapolated with a warning)
     beads_scatter_gm <- exp(mean(log(beads$scatter[beads$scatter > 0])))
-    fcs$quotas <- scatter_to_qc(fcs$scatter / beads_scatter_gm, instrument = "Penny", index = "mid", calib = calib)
+    fcs$norm.scatter.gm <- fcs$scatter / beads_scatter_gm
+    fcs$quotas <- scatter_to_qc_by_pop(fcs$norm.scatter.gm, fcs$pop, instrument = instrument, refracindex = refracindex, calib = calib)
 
     # Select wanted and remove unwanted populations
-    if(folder == "unstained") fcs.pop <- dplyr::filter(fcs, pop != "unknown" & pop != "beads")
-    if(folder == "stained") fcs.pop <- dplyr::filter(fcs, pop== "bacteria")
+    if(folder_name == "unstained") fcs.pop <- dplyr::filter(fcs, pop != "unknown" & pop != "beads")
+    if(folder_name == "stained") fcs.pop <- dplyr::filter(fcs, pop== "bacteria")
+
+    # The stained bacteria gate also contains Prochlorococcus, which is subtracted
+    # below. For that subtraction, Prochlorococcus is also binned with the
+    # refractive index of bacteria (pop "prochloro_bacteria_index", dropped after
+    # the correction)
+    if(folder_name == "unstained" & !unstained & any(fcs.pop$pop == "prochloro")){
+      fcs.pop$pop <- as.character(fcs.pop$pop)
+      pro_b <- dplyr::filter(fcs.pop, pop == "prochloro")
+      pro_b$quotas <- scatter_to_qc_by_pop(pro_b$norm.scatter.gm, rep("bacteria", nrow(pro_b)), instrument = instrument, refracindex = refracindex, calib = calib)
+      pro_b$pop <- "prochloro_bacteria_index"
+      fcs.pop <- dplyr::bind_rows(fcs.pop, pro_b)
+    }
 
     # create PSD
     psd <- fcs.pop %>%
@@ -142,10 +164,12 @@ clmn <- grep("^\\[.*?)$", names(DIST))
 
 ## Remove pro population from bacteria + prochlorococcus gate PSD
 PSD_all <- cyano_psd <- DIST %>%
-  dplyr::filter(stain!=1) # Only include unstained populations. Bacteria samples will be added back during the correction step.
+  dplyr::filter(stain!=1 & pop != "prochloro_bacteria_index") # Only include unstained populations. Bacteria samples will be added back during the correction step.
 
+# Prochlorococcus binned with the refractive index of bacteria, so that its bins
+# match those of the stained bacteria gate
 pro <- DIST%>%
-  dplyr::filter(pop == "prochloro" & stain!=1)
+  dplyr::filter(pop == "prochloro_bacteria_index" & stain!=1)
 
 # Bacteria population correction
 if(unstained == FALSE){
